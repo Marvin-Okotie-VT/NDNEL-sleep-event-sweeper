@@ -1,6 +1,6 @@
-"""Score stage R (milestone: REM + low chin EMG) and write the Excel sheet.
+"""Score stage R (rule R.A: REMs + low chin EMG, frontal LAMF as a supporting check) and write the Excel sheet.
 
-usage: python scripts/score_rem.py <edf> <map: sample_psg|t03_seeg>
+python scripts/score_rem.py <edf> <map: sample_psg|t03_seeg>
 
 <edf> is a file name inside SLEEP_DATA_DIR, or a full path. The sheet goes to
 SLEEP_OUTPUT_DIR/<edf name>/<edf name>_REM_scores.xlsx (overwritten on each run).
@@ -19,8 +19,8 @@ from dotenv import load_dotenv
 from sleep_event_sweeper import config
 from sleep_event_sweeper.edf_io import load
 from sleep_event_sweeper.preprocess import apply_filters
-from sleep_event_sweeper.detectors import rapid_eye_movements, chin_emg_level
-from sleep_event_sweeper.scoring import score_rem_milestone
+from sleep_event_sweeper.detectors import rapid_eye_movements, chin_emg_level, lamf_measure
+from sleep_event_sweeper.scoring import score_rem_entry
 from sleep_event_sweeper.score_results import write_scores
 
 REPO = Path(__file__).resolve().parents[1]
@@ -62,7 +62,7 @@ outdir = folder("SLEEP_OUTPUT_DIR") / edf.stem.strip()
 outdir.mkdir(parents=True, exist_ok=True)
 out = outdir / f"{edf.stem.strip()}_REM_scores.xlsx"
 
-tune, manual = config.DetectorTuning(), config.ManualCriteria()
+tune, manual, rules = config.DetectorTuning(), config.ManualCriteria(), config.RemRules()
 t0 = time.time()
 rec = load(str(edf), cmap)
 print(f"{edf.name}: start {rec.start}  duration {rec.duration_s:.0f}s  fs {rec.fs}")
@@ -73,13 +73,19 @@ print(f"loaded and filtered in {time.time() - t0:.0f}s")
 
 rems, eye_info = rapid_eye_movements(sig["eog_right"], sig["eog_left"], rec.fs, tune, manual)
 emg_rms, emg_pct = chin_emg_level(sig["chin_emg"], rec.fs, config.EPOCH_S)
-results = score_rem_milestone(rems, emg_rms, emg_pct, config.EPOCH_S, tune)
+# frontal contacts -> LAMF, keyed by the plus-contact name ("POL RSFG9 - EEG A2-Ref" -> "RSFG9")
+FRONTAL = ("eeg_frontal_right", "eeg_frontal_left", "eeg_frontal")
+lamf = {rec.labels[k].split(" - ")[0].removeprefix("POL "): lamf_measure(sig[k], rec.fs, config.EPOCH_S, tune, manual)
+        for k in FRONTAL if k in sig}
+results = score_rem_entry(rems, emg_rms, emg_pct, lamf, config.EPOCH_S, tune, manual, rules)
 
 n_r = sum(r.score == "R" for r in results)
 n_u = sum(r.unsure == "R?" for r in results)
 n_rem_ep = sum(bool(r.rems) for r in results)
 print(f"eye noise {eye_info['sigma_uv']} uV -> REM size >= {eye_info['min_amp_uv']} uV | {len(rems)} REMs")
 print(f"{len(results)} epochs: {n_rem_ep} with REMs | R {n_r} | R? {n_u}")
+for name, lr in lamf.items():
+    print(f"LAMF {name}: {int(lr.lamf.sum())}/{len(lr.lamf)} epochs")
 
 run_info = {
     "file": str(edf),
@@ -88,13 +94,16 @@ run_info = {
     "recording start": rec.start,
     "scored at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     "code version (git)": code_version(),
-    "method": "milestone: R = >= 1 REM and low chin EMG (no LAMF, K-complex/spindle, continuation or look-back yet)",
+    "method": "rule R.A: R = >= 1 REM, low chin EMG, frontal LAMF (supporting check); "
+              "no K-complex/spindle, continuation or look-back yet",
+    "LAMF contacts": ", ".join(lamf) or "none",
     "eye noise sigma (uV)": eye_info["sigma_uv"],
     "REM min size (uV)": eye_info["min_amp_uv"],
     "REM count": len(rems),
     "epochs R / R?": f"{n_r} / {n_u}",
     **{f"tuning.{k}": v for k, v in asdict(tune).items()},
     **{f"manual.{k}": v for k, v in asdict(manual).items()},
+    **{f"rules.{k}": v for k, v in asdict(rules).items()},
 }
 try:
     write_scores(out, rec.start, results, run_info)

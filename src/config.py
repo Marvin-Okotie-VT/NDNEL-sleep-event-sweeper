@@ -87,6 +87,11 @@ class RemRules:
     # An arousal ends R only when slow eye movements follow it 
     # False: any arousal ends R.
     arousal_needs_sem_to_end_r: bool = True
+    # Frontal LAMF in the score. False: CTX LAMF column only, score = REMs + chin EMG
+    # True: LAMF fail or borderline turns R into R?.
+    lamf_in_score: bool = False
+    # Only with lamf_in_score. True: no LAMF = not R.
+    lamf_fail_blocks_r: bool = False
 
 
 @dataclass
@@ -129,6 +134,7 @@ class DetectorTuning:
     lamf_rms_max_pct: float = 50.0         # low amplitude: slot RMS at or below this night percentile
     lamf_entropy_min_pct: float = 50.0     # mixed frequency: spectral entropy at or above this percentile
     lamf_theta_delta_min_pct: float = 50.0 # predominantly 4-7 Hz: theta/delta at or above this percentile
+    lamf_unsure_slots: int = 2             # up to 2 slots short of the majority(6/15) = borderline (R?)
 
 
 EPOCH_S = 30.0
