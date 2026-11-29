@@ -62,7 +62,7 @@ outdir = folder("SLEEP_OUTPUT_DIR") / edf.stem.strip()
 outdir.mkdir(parents=True, exist_ok=True)
 out = outdir / f"{edf.stem.strip()}_REM_scores.xlsx"
 
-tune, manual, rules = config.DetectorTuning(), config.ManualCriteria(), config.RemRules()
+tune, manual, rules = config.tuning_for(cmap), config.ManualCriteria(), config.RemRules()
 t0 = time.time()
 rec = load(str(edf), cmap)
 print(f"{edf.name}: start {rec.start}  duration {rec.duration_s:.0f}s  fs {rec.fs}")

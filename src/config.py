@@ -137,4 +137,15 @@ class DetectorTuning:
     lamf_unsure_slots: int = 2             # up to 2 slots short of the majority(6/15) = borderline (R?)
 
 
+# Detector tuning per channel map (key = ChannelMap.name); a map not listed uses the DetectorTuning defaults.
+# t03_seeg: REM size and conjugacy set from a visual review of check_epochs plots (sample-file values were too low).
+TUNING = {
+    "t03_seeg": DetectorTuning(rem_min_amp_sigma=7.5, rem_min_conj_ratio=0.5),
+}
+
+
+def tuning_for(cmap: ChannelMap) -> DetectorTuning:
+    return TUNING.get(cmap.name, DetectorTuning())
+
+
 EPOCH_S = 30.0
